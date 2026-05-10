@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>NischMotion Telemetry Bridge</title>
+</head>
+<body>
+<script>
+    // NischMotion Telemetry WebSocket Bridge
+    //
+    // Receives telemetry from FiveM Lua via SendNUIMessage,
+    // forwards it over WebSocket to NischMotion on localhost.
+    //
+    // Based on the same pattern as SaltyChat/TokoVOIP.
+
+    const WS_URL = "ws://127.0.0.1:9999";
+    const RECONNECT_MS = 3000;
+
+    let ws = null;
+    let connected = false;
+    let lastData = null;
+
+    function connect() {
+        try {
+            ws = new WebSocket(WS_URL);
+
+            ws.onopen = function() {
+                connected = true;
+                console.log("[NischTelemetry] WebSocket connected to " + WS_URL);
+                // Send any buffered data
+                if (lastData) {
+                    ws.send(lastData);
+                }
+            };
+
+            ws.onclose = function() {
+                connected = false;
+                ws = null;
+                console.log("[NischTelemetry] WebSocket disconnected, reconnecting...");
+                setTimeout(connect, RECONNECT_MS);
+            };
+
+            ws.onerror = function() {
+                // onclose will fire after this, triggering reconnect
+            };
+        } catch (e) {
+            console.log("[NischTelemetry] WebSocket error: " + e);
+            setTimeout(connect, RECONNECT_MS);
+        }
+    }
+
+    // Receive telemetry from Lua's SendNUIMessage
+    window.addEventListener("message", function(event) {
+        if (!event.data || event.data.type !== "telemetry") return;
+
+        // Serialize to compact JSON
+        lastData = JSON.stringify(event.data);
+
+        if (connected && ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(lastData);
+        }
+    });
+
+    // Start connection
+    connect();
+</script>
+</body>
+</html>
